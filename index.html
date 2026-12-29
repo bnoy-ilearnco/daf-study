@@ -51,6 +51,15 @@ header{grid-area:top;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14p
 .daflabel .he{display:block;font-size:22px;font-weight:700}
 .daflabel small{color:var(--muted);font-size:12px;letter-spacing:.02em}
 .spacer{flex:1}
+/* today's learning, in the header */
+.today{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding-top:8px;border-top:1px solid var(--line);font-size:13px}
+.today .lbl{color:var(--muted);font-size:12px;letter-spacing:.04em;text-transform:uppercase}
+.sched{display:inline-flex;align-items:baseline;gap:8px;padding:5px 11px;border-radius:999px;background:var(--chip);border:1px solid transparent;min-height:32px}
+button.sched:hover{border-color:var(--accent)}
+.sched .prog{font-weight:600;color:var(--accent);margin:0;font-size:12.5px}
+.sched .he{font-size:16px}
+.sched .sub{color:var(--muted);font-size:12px}
+.sched.off{cursor:default}
 .learn{padding:8px 13px;min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--panel)}
 .learn.on{background:var(--done);border-color:var(--done);color:#fff}
 
@@ -144,6 +153,7 @@ select{padding:7px 6px;border-radius:9px;border:1px solid var(--line);background
   </div>
   <span class="spacer"></span>
   <button class="learn" id="learnBtn" title="Mark this daf as learned">✓ Learned</button>
+  <div class="today" id="today" aria-label="Today's learning"></div>
 </header>
 
 <aside id="side" hidden>
@@ -439,6 +449,83 @@ document.addEventListener("keydown",e=>{
   else if(k==="b"||k==="B"){ setAmud("b"); }
 });
 
+/* ===== Today's Daf Yomi and Oraysa ===== */
+// Daf Yomi: cycle 14 began on Berachos 2 on 5 January 2020, one daf a day (Shekalim 22 dafim; Meilah 2-37 includes Kinnim, Tamid and Middos).
+const DY_ORDER = [["ברכות","Berachos",64],["שבת","Shabbos",157],["עירובין","Eruvin",105],["פסחים","Pesachim",121],["שקלים","Shekalim",22],["יומא","Yoma",88],["סוכה","Sukkah",56],["ביצה","Beitzah",40],["ראש השנה","Rosh Hashanah",35],["תענית","Taanis",31],["מגילה","Megillah",32],["מועד קטן","Moed Katan",29],["חגיגה","Chagigah",27],["יבמות","Yevamos",122],["כתובות","Kesubos",112],["נדרים","Nedarim",91],["נזיר","Nazir",66],["סוטה","Sotah",49],["גיטין","Gittin",90],["קידושין","Kiddushin",82],["בבא קמא","Bava Kamma",119],["בבא מציעא","Bava Metzia",119],["בבא בתרא","Bava Basra",176],["סנהדרין","Sanhedrin",113],["מכות","Makkos",24],["שבועות","Shevuos",49],["עבודה זרה","Avodah Zarah",76],["הוריות","Horayos",14],["זבחים","Zevachim",120],["מנחות","Menachos",110],["חולין","Chullin",142],["בכורות","Bechoros",61],["ערכין","Arachin",34],["תמורה","Temurah",34],["כריתות","Kerisus",28],["מעילה","Meilah",37],["נדה","Niddah",73]];
+const DY_TOTAL = DY_ORDER.reduce((n,m)=>n+m[2]-1,0);   // 2711 days a cycle
+const dayNum = d => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())/864e5);
+function dafYomi(date){
+  let n = ((dayNum(date) - Math.floor(Date.UTC(2020,0,5)/864e5)) % DY_TOTAL + DY_TOTAL) % DY_TOTAL;
+  for(const [he,en,last] of DY_ORDER){
+    if(n < last-1){
+      const daf=n+2;
+      if(en==="Meilah" && daf>22){ const m = daf<=25?["קינים","Kinnim"]:daf<=33?["תמיד","Tamid"]:["מדות","Middos"]; return {he:m[0],en:m[1],daf}; }
+      return {he,en,daf};
+    }
+    n -= last-1;
+  }
+}
+// Oraysa: one new amud Sunday to Thursday; Friday and Shabbos are chazara of the week.
+// Kiddushin began on Sunday 1 November 2026 (a one-time change of order); Kesubos follows it.
+const OR_ORDER = [["קידושין","Kiddushin",82,"k"],["כתובות","Kesubos",112,null]];
+const OR_START = Date.UTC(2026,10,1)/864e5;   // Sunday
+function oraysaIndex(day){            // amudim learned before this Sunday-to-Thursday day
+  const off = day - OR_START, wk = Math.floor(off/7), dow = off - wk*7;
+  return wk*5 + Math.min(dow,5);
+}
+function oraysaAmud(i){
+  for(const [he,en,last,key] of OR_ORDER){
+    const count=(last-1)*2;
+    if(i < count) return {he,en,key,daf:2+Math.floor(i/2),amud:i%2?"b":"a"};
+    i -= count;
+  }
+  return null;
+}
+function oraysaToday(date){
+  const day=dayNum(date);
+  if(day < OR_START) return null;
+  const dow=date.getDay();
+  if(dow<=4) return {kind:"new", amud:oraysaAmud(oraysaIndex(day)), review:oraysaIndex(day)>0?oraysaAmud(oraysaIndex(day)-1):null};
+  const sun=day-dow, first=oraysaIndex(sun);           // Friday and Shabbos: review this week's five amudim
+  return {kind:"review", from:oraysaAmud(first), to:oraysaAmud(first+4)};
+}
+const amudHe = a => a ? `${a.he} ${heb(a.daf)}${a.amud==="a"?".":":"}` : "";
+const amudEn = a => a ? `${a.en} ${a.daf}${a.amud}` : "";
+function trKeyFor(en){ for(const k in TR) if(TR[k].en===en) return k; return null; }
+function jumpTo(key, daf, amud){
+  if(!key || !TR[key]) return;
+  if(key!==S.t) switchTractate(key);
+  goDaf(daf); if(amud) setAmud(amud);
+}
+function schedPill(label, heText, sub, key, daf, amud){
+  const on = key && TR[key] && daf>=TR[key].first && daf<=TR[key].last;
+  const el = document.createElement(on?"button":"span");
+  el.className = "sched"+(on?"":" off");
+  el.innerHTML = `<span class="prog">${label}</span><span class="he">${heText}</span><span class="sub">${sub}</span>`;
+  if(on){ el.title = "Open it here"; el.onclick = () => jumpTo(key, daf, amud); }
+  return el;
+}
+let todayKey = "";
+function renderToday(force){
+  const now = new Date(), k = now.toDateString();
+  if(!force && k===todayKey) return;
+  todayKey = k;
+  const box = $("today"); box.replaceChildren();
+  const lbl = document.createElement("span"); lbl.className="lbl";
+  lbl.textContent = "Today · " + now.toLocaleDateString(undefined,{weekday:"short", month:"short", day:"numeric"});
+  box.appendChild(lbl);
+  const dy = dafYomi(now);
+  box.appendChild(schedPill("Daf Yomi", `${dy.he} ${heb(dy.daf)}`, `${dy.en} ${dy.daf}`, trKeyFor(dy.en), dy.daf, null));
+  const o = oraysaToday(now);
+  if(o && o.kind==="new" && o.amud){
+    box.appendChild(schedPill("Oraysa", amudHe(o.amud), amudEn(o.amud)+(o.review?` · chazara ${o.review.daf}${o.review.amud}`:""), o.amud.key, o.amud.daf, o.amud.amud));
+  } else if(o && o.kind==="review" && o.from){
+    box.appendChild(schedPill("Oraysa chazara", `${amudHe(o.from)} – ${heb(o.to.daf)}${o.to.amud==="a"?".":":"}`, `${o.from.daf}${o.from.amud}–${o.to.daf}${o.to.amud} · no new amud`, o.from.key, o.from.daf, o.from.amud));
+  }
+}
+setInterval(()=>renderToday(false), 60000);
+document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) renderToday(false); });
+
 /* ===== Start ===== */
 (function init(){
   const m=(location.hash||"").match(/^#([kt])(\d+)$/);
@@ -446,7 +533,7 @@ document.addEventListener("keydown",e=>{
   if(!TR[S.t]) S.t="k";
   $("side").hidden=!S.side;
   if(window.SHIURIM_UPDATED) $("updated").textContent="Shiur list last changed "+window.SHIURIM_UPDATED+". Checked twice a day.";
-  renderTracSeg(); applyMode(); goDaf(curDaf());
+  renderTracSeg(); applyMode(); goDaf(curDaf()); renderToday(true);
 })();
 </script>
 

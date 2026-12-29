@@ -445,7 +445,7 @@ document.addEventListener("keydown",e=>{
   if(m && TR[m[1]]){ S.t=m[1]; S.daf[m[1]]=+m[2]; }
   if(!TR[S.t]) S.t="k";
   $("side").hidden=!S.side;
-  if(window.SHIURIM_UPDATED) $("updated").textContent="Shiur list last changed "+window.SHIURIM_UPDATED+". Checked daily.";
+  if(window.SHIURIM_UPDATED) $("updated").textContent="Shiur list last changed "+window.SHIURIM_UPDATED+". Checked twice a day.";
   renderTracSeg(); applyMode(); goDaf(curDaf());
 })();
 </script>

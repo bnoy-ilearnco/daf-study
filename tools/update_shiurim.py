@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refresh shiurim.js with Rabbi Moshe Brown's Yevamos and Bechoros shiurim from Shas Illuminated.
+"""Refresh shiurim.js with Rabbi Moshe Brown's shiurim on the study site's masechtos from Shas Illuminated.
 
 Runs daily from .github/workflows/update-shiurim.yml. It rewrites shiurim.js only when the
 list of shiurim actually changed, and it refuses to write a list that got shorter, so a
@@ -17,16 +17,17 @@ import urllib.request
 SPEAKER_ID = 27  # Rabbi Moshe Brown on shasilluminated.org
 API = "https://www.shasilluminated.org/api/magidei-shiur/torah/{sid}/shiurim"
 TRACTATES = {
-    # key: (search name, first daf, last daf)
-    "y": ("Yevamos", 2, 122),
-    "b": ("Bechoros", 2, 61),
+    # key: (spellings used in shiur titles on the site, first daf, last daf)
+    # To change masechtos, edit this list and the matching TR entries in index.html.
+    "k": (("Kidushin", "Kiddushin"), 2, 82),
+    "t": (("Temurah", "Temura"), 2, 34),
 }
 OUT = pathlib.Path(__file__).resolve().parent.parent / "shiurim.js"
 FIELDS = ("d", "s", "len", "date", "note", "part", "url")
 
-RE_C13 = re.compile(r"^(?:yevamos|bechoros)\s*0*(\d+)(?:\s*part\s*(\d+))?\s*-\s*cycle\s*13$", re.I)
-RE_OLD = re.compile(r"^(?:YEVAMOS|Bechoros)(\d+)$")
-RE_DY = re.compile(r"^(?:Yevamos|Bechoros)\s+(\d+)(?:\s*\(([^)]+)\))?$")
+RE_C13 = re.compile(r"^([a-z]+)\s*0*(\d+)(?:\s*part\s*(\d+))?\s*-\s*cycle\s*13$", re.I)
+RE_OLD = re.compile(r"^([A-Za-z]+)(\d+)$")
+RE_DY = re.compile(r"^([A-Za-z]+)\s+(\d+)(?:\s*\(([^)]+)\))?$")
 RE_RANGE = re.compile(r"^(\d+)[ab]?(?:-(\d+)[ab]?)?$")
 
 
@@ -65,33 +66,34 @@ def norm_date(s):
     return re.sub(r"^0", "", (s or "").strip())
 
 
-def classify(row, first, last):
+def classify(row, names, first, last):
     """Return an entry dict, or None if the title doesn't match a known pattern."""
     name = (row.get("name") or "").strip()
     url = (row.get("url_download") or "").strip()
     if not url:
         return None
     e = {"len": norm_len(row.get("length")), "url": url}
+    ok = {n.lower() for n in names}
     m = RE_C13.match(name)
-    if m:
-        e.update(d=[int(m.group(1))], s="c13")
-        if m.group(2) and int(m.group(2)) > 1:
-            e["part"] = int(m.group(2))
-    elif RE_OLD.match(name):
-        e.update(d=[int(RE_OLD.match(name).group(1))], s="old")
-    elif RE_DY.match(name):
+    if m and m.group(1).lower() in ok:
+        e.update(d=[int(m.group(2))], s="c13")
+        if m.group(3) and int(m.group(3)) > 1:
+            e["part"] = int(m.group(3))
+    elif RE_OLD.match(name) and RE_OLD.match(name).group(1).lower() in ok:
+        e.update(d=[int(RE_OLD.match(name).group(2))], s="old")
+    elif RE_DY.match(name) and RE_DY.match(name).group(1).lower() in ok:
         m = RE_DY.match(name)
         date = norm_date(row.get("recorded"))
         year = date[-4:] if re.search(r"\d{4}$", date) else "?"
-        dapim = [int(m.group(1))]
-        if m.group(2):
-            r = RE_RANGE.match(m.group(2).strip())
+        dapim = [int(m.group(2))]
+        if m.group(3):
+            r = RE_RANGE.match(m.group(3).strip())
             if not r:
                 return None
             lo = int(r.group(1))
             hi = int(r.group(2)) if r.group(2) else lo
             dapim = list(range(lo, hi + 1))
-            e["note"] = "covers " + m.group(2).strip()
+            e["note"] = "covers " + m.group(3).strip()
         e.update(d=dapim, s="dy" + year, date=date)
     else:
         return None
@@ -110,11 +112,17 @@ def current_data():
 
 def main():
     new = {}
-    for key, (name, first, last) in TRACTATES.items():
-        rows = fetch_all(name)
+    for key, (names, first, last) in TRACTATES.items():
+        rows, seen = [], set()
+        for n in names:
+            for row in fetch_all(n):
+                if row.get("id") not in seen:
+                    seen.add(row.get("id"))
+                    rows.append(row)
+        name = names[0]
         entries, skipped = {}, []
         for row in rows:
-            e = classify(row, first, last)
+            e = classify(row, names, first, last)
             if e:
                 entries[e["url"]] = e
             else:

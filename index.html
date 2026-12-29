@@ -202,8 +202,8 @@ function buildTractate(o){
   return Object.assign(o,{byDaf:by});
 }
 const TR = {
-  y: buildTractate({key:"y", en:"Yevamos", he:"יבמות", first:2, last:122, lastB:true}),
-  b: buildTractate({key:"b", en:"Bechoros", he:"בכורות", first:2, last:61, lastB:false})
+  k: buildTractate({key:"k", en:"Kiddushin", he:"קידושין", first:2, last:82, lastB:true}),
+  t: buildTractate({key:"t", en:"Temurah", he:"תמורה", first:2, last:34, lastB:false})
 };
 
 /* ===== Hebrew numerals ===== */
@@ -223,8 +223,8 @@ const store = {
   set(k,v){ try{ localStorage.setItem("dsp:"+k, JSON.stringify(v)); }catch(e){} }
 };
 const S = {
-  t: store.get("t","y"),
-  daf: store.get("daf",{y:2,b:2}),
+  t: store.get("t","k"),
+  daf: Object.assign({k:2,t:2}, store.get("daf",{})),
   amud: store.get("amud","a"),
   side: store.get("side", innerWidth>900),
   done: store.get("done",{}),
@@ -441,9 +441,9 @@ document.addEventListener("keydown",e=>{
 
 /* ===== Start ===== */
 (function init(){
-  const m=(location.hash||"").match(/^#([yb])(\d+)$/);
+  const m=(location.hash||"").match(/^#([kt])(\d+)$/);
   if(m && TR[m[1]]){ S.t=m[1]; S.daf[m[1]]=+m[2]; }
-  if(!TR[S.t]) S.t="y";
+  if(!TR[S.t]) S.t="k";
   $("side").hidden=!S.side;
   if(window.SHIURIM_UPDATED) $("updated").textContent="Shiur list last changed "+window.SHIURIM_UPDATED+". Checked daily.";
   renderTracSeg(); applyMode(); goDaf(curDaf());
